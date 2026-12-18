@@ -1,0 +1,316 @@
+\documentclass[11pt]{article}
+% \usepackage[utf8]{inputenc}
+\usepackage[myheadings]{fullpage}
+\DeclareUnicodeCharacter{0301}{\hspace{-1ex}\'{ }}
+% Package for headers 
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+
+% For figures and stuff
+\usepackage{graphicx, wrapfig, subcaption, setspace, booktabs}
+\usepackage[T1]{fontenc}
+
+% Change for different font sizes and families
+\usepackage[font=small, labelfont=bf]{caption}
+\usepackage{fourier}
+\usepackage[protrusion=true, expansion=true]{microtype}
+
+% Maths
+\usepackage{amsmath,amssymb}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{wrapfig}
+\usepackage[colorinlistoftodos]{todonotes}
+\usepackage[colorlinks=true, allcolors=blue]{hyperref}
+
+% Bibliography
+\usepackage{biblatex}[backend=bibtex] 
+\addbibresource{references.bib}
+
+%% Language and font encodings
+\usepackage[english]{babel}
+\usepackage{csquotes}
+
+
+\newcommand{\HRule}[1]{\rule{\linewidth}{#1}}
+\newcommand{\tbl}[1]{Table \ref{#1}}
+\newcommand{\eqn}[1]{Equation \eqref{#1}}
+\newcommand{\fig}[1]{Figure \ref{#1}}
+
+\onehalfspacing
+\setcounter{tocdepth}{5}
+\setcounter{secnumdepth}{5}
+
+%% Sets page size and margins
+\usepackage[a4paper,top=2cm,bottom=1.5cm,left=2cm,right=2cm,marginparwidth=1.5cm]{geometry}
+
+\pagestyle{fancy}
+\fancyhf{}
+
+% Header and footer information
+\setlength\headheight{15pt}
+\fancyhead[L]{S1140063} 
+\fancyhead[R]{Joshua John Gigi}
+\fancyfoot[R]{\thepage}
+ \setlength {\marginparwidth }{2cm}
+\begin{document}
+
+\date{}
+
+% Do not change anything here except in \LARGE \textbf{This is the title of the essay} 
+% /hline before and after the title makes those horoziontal lines appear, you can change the appearance by changing the 2pt to different sizees
+\title{ \normalsize RADBOUD UNIVERSITY
+		\\ [1.0cm]
+		% Change to your faculty if needed
+		\includegraphics[width=25mm]{img/in_dei_nomine_feliciter.eps}  \\[.5cm]
+		Faculty of Science\\ [1.0cm]
+    \Large NWI-IMC080 Post-Quantum Cryptography\\ [1.0cm]
+		\HRule{2pt} \\
+		\LARGE \textbf{Evaluation of Improved preprocessing for the Crossbred algorithm in larger systems} 
+		\HRule{2pt} \\ [0.5cm]
+		\normalsize \today \vspace*{5\baselineskip}}
+		
+\date{}
+
+\author{
+    Individual project report \\[0.5cm]
+		Joshua John Gigi (S1140063)            \\[1cm]
+		%  Supervised by:        \\
+		%  FirstName LastName, External Company \\
+		%  FirstName LastName, Radboud University
+ }
+		 
+\maketitle
+% \newpage
+\tableofcontents
+
+\newpage
+
+\section*{Abstract}
+
+Niederhagen, Ning, and Yang have described, implemented, and evaluated an implementation of the Crossbred algorithm by Joux and Vitse for solving MQ systems over GF(2) in \cite{lloptim}. They adapted the algorithm
+to be highly parallelizable and is suitable for solving MQ systems on GPU architectures. In the implementation, they construct the full Macaulay matrix, find the pivots and then reduce it to a compact sparse
+representation, followed by conversion to dense representation as a final step. And during reduction, they handle rows which are dependent on other constructed rows, which emerge during the matrix construction.
+
+In a more recent publication by Vidal et al. \cite{preproc}, they propose a criterion to reduce the number of polynomials generated in the construction step for a set of admissible parameters $D$, $d$ and $k$, whenever
+this step of the algorithm produces more polynomials than necessary. We apply the approach in the GPU solver of \cite{lloptim}
+
+We measure random systems with $m = 2n$ for $n \in \{40, 45, 50, 55\}$, $D = \{3,4\}$ and an appropriate $k$. In every run the preprocessing returns exactly $r$ valid polynomials. We have very small benefits at the sizes we test.
+
+% Uncomment the next line if you want keywords/index terms after the abstract.
+% \textit{\textbf{Keywords}: Multivariate Quadratic Cryptography, Joux-Vitse Crossbred Algorithm, Optimisation}
+\section{Introduction}
+
+In the Multivariate Quadratic (MQ) problem, given $m$ quadratic polynomials in $n$ variables over $\mathbb{F}_2$, we try to find a common root. The problem is NP-hard~\cite{np} and it underlies the security of
+multivariate signature schemes such as UOV and its variants~\cite{uov}. Parameters of such schemes are chosen from the estimated cost of the best known solvers, so it matters which solvers can actually be run on
+realistic sizes. The Fukuoka MQ Challenges provides some public instances, with $m = 2n$ in the overdetermined category that we consider.
+
+Some other current approaches to solving MQ systems are linearisation and Gr\"obner basis methods, such as XL \cite{xl} and F4 \cite{f4}. Their cost is governed by the degree of regularity of the system~\cite{bfs}.
+On the other side, exhaustive search can be implemented very efficiently, especially on GPUs~\cite{bouillaguet}. Hybrid methods fix some variables and solve the remaining system algebraically~\cite{bfp}. The
+Crossbred algorithm by Joux and Vitse~\cite{jv} combines these ideas: it builds a Macaulay matrix of degree $D$, computes polynomials of low degree $d$ in $k$ of the variables, and then specialises the other $n-k$
+variables so that each specialisation gives a small linear system. It was used to solve instances of the Fukuoka challenge. Niederhagen, Ning, and Yang~\cite{lloptim} adapted the algorithm to GPUs, where the
+construction and reduction of the Macaulay matrix are the preprocessing phase, followed by a highly parallel search using Gray code enumeration over the specialisations.
+
+Vidal et al.~\cite{preproc} analysed this preprocessing step. They observe that the construction step may generate more polynomials than are necessary, and they propose criteria to remove dependent rows of the
+Macaulay matrix and to limit the number of generated polynomials, together with a notion of admissible parameters $(D,d,k)$ and corrected cost formulas. Their implementation is in Magma, is not optimised, and only
+covers $n \le 33$. It is not known whether the savings carry over to larger systems and to an optimised implementation. This project applies the approach to the construction of the Macaulay matrix for larger systems,
+measures time and space, and checks the paper's formulas against an implementation.
+
+% Research Question
+\par\noindent\rule{\textwidth}{0.4pt}
+\begin{center}
+    \textit{In a practical implementation, does preprocessing the Macaulay Matrix provide adequate benefits in terms of space and time ?}
+\end{center}
+\par\noindent\rule{\textwidth}{0.4pt}
+
+\section{Preliminaries}
+
+Let $f_1,\dots,f_m \in \mathbb{F}_2[x_1,\dots,x_n]$ be quadratic polynomials. We work in the quotient ring where $x_i^2 - x_i = 0$. The Macaulay matrix $\mathrm{Mac}_{\le D}$ has as rows all products $\mu f_i$ with
+$\mu$ a monomial of degree at most $D-2$, and as columns all monomials of degree at most $D$. The number of rows is therefore $m\sum_{i=0}^{D-2}\binom{n}{i}$, and for $D = 4$
+\begin{equation}
+  R = m\left(1 + n + \binom{n}{2}\right), \qquad N_\mathrm{cols} = \sum_{i=0}^{D}\binom{n}{i}.
+  \label{eq:size}
+\end{equation}
+Any vector in the row space is a polynomial in the ideal generated by the $f_i$ and has degree at most $D$.
+
+The variables are split into the first $k$ variables and the remaining $n-k$. Columns of the Macaulay matrix are ordered so that monomials of degree larger than $d$ in the first $k$ variables come first. Let $M_k$
+denote the submatrix on these columns. A vector in the left kernel of $M_k$ corresponds to a polynomial of degree at most $d$ in the first $k$ variables, and arbitrary degree (up to $D$) in the other variables. For
+every assignment of the $n-k$ variables, such a polynomial becomes a polynomial of degree at most $d$ in $k$ variables, and with $d=1$, a linear equation. If at least $N=k+1$ independent such equations are available,
+the assignment gives a linear system that can be solved by Gaussian elimination. The algorithm therefore has two phases: a preprocessing phase that builds the Macaulay matrix and computes the kernel, and a search
+over the $2^{n-k}$ assignments.
+
+The parameters $(D,d,k)$ are chosen such that enough independent polynomials exist. The number of independent polynomials $g$ is predicted by the Hilbert series of a semi-regular system~\cite{bfs}, and $D$ must stay
+below the degree of regularity $D_{reg}$. In this report a set of parameters is called admissible when $g \ge N = k+1$ and $D < D_{reg}$.
+
+Let $n_\ell$ be the number of columns of $M_k$, i.e. the number of monomials of degree at least $d+1 = 2$ in the first $k$ variables, in Equation \eqref{eq:nl}
+\begin{equation}
+  n_\ell = \sum_{i=0}^{D}\ \sum_{j=2}^{\min(i,k)} \binom{k}{j}\binom{n-k}{i-j}.
+  \label{eq:nl}
+\end{equation}
+
+The corank of $M_k$ is the number of rows minus its rank. It equals the number of independent combinations of rows that vanish on all columns of $M_k$, so it is the number of polynomials obtained.When the whole 
+matrix is used the corank is $g$, which is far larger than the $N$ polynomials the search needs.
+
+Vidal et al.~\cite{preproc} give two ways to avoid generating the surplus. First, some rows are linear combinations of others. Over $\mathbb{F}_2$ the identities
+\begin{equation}
+  f_i \cdot f_i = f_i \quad\text{(Frobenius)},\qquad f_i \cdot f_j - f_j \cdot f_i = 0\quad\text{(General)}
+  \label{eq:crit}
+\end{equation}
+make the rows that would represent $f_if_j$ twice, and the rows that represent $f_i^2$, redundant. At $D = 4$ this removes at most $m(m+1)/2$ rows, leaving a pool of
+\begin{equation}
+  R' = m\left(1 + n + \binom{n}{2}\right) - \frac{m(m+1)}{2}
+  \label{eq:pool}
+\end{equation}
+rows. Second, a row budget: if the matrix has $n_\ell + r$ rows with
+\begin{equation}
+  r = N + n - k - 1, \qquad N = \sum_{i=0}^{d} \binom{k}{i}
+  \label{eq:r}
+\end{equation}
+drawn at random, then the corank is $r$ with a high probability, which suffices for the search. For $d = 1$ this gives $r = n$.
+
+\section{Research}
+
+We compare two variants against a single baseline with the some parameters kept constant across all runs (\tbl{tab:parameters-global}) and the rest of the parameters in \tbl{tab:parameters} with their corresponding
+results. The baseline\cite{lloptim} generates all rows. Variant 1 removes rows based on Frobenius and General criteria, and builds rows for $r$ polynomials. Variant 2 additionally draws only $n_\ell + r$ rows at 
+random from the pool left by Variant 1.
+
+\subsection{Implementation}
+All three variants share the GPU solver of \cite{lloptim}. The preprocessing phase has the following steps, with the changes of Variants 1 and 2 marked.
+
+First, the rows of the Macaulay matrix are built as sparse rows with the non-linear columns first. Variant 1 skips the rows removed by \eqn{eq:crit}. Variant 2 builds only $n_\ell + r$ rows, drawn uniformly at random from 
+the pool of \eqn{eq:pool}. Second, each non-linear column that has a row with that leading column gets a compact pivot row. The remaining columns are the missing pivots, and their rows form a dense block. In 
+addition $r$ candidate rows are kept (the baseline keeps 64, the variants keep $r$).Third, the dense rows are reduced against the compact pivot rows, which leaves a reduced matrix over the missing-pivot columns and 
+the linear columns.Fourth, Gaussian elimination on the GPU gives the polynomials. Rows whose non-linear part has vanished are valid polynomials, and their number is the corank reported.Randomly choose 32 of the 
+generated polynomials and transposed for the search phase, which is the kept same for all variants.
+
+A log line with the numbers of the preprocessing is printed on every run, and a script collects these for the comparison.
+
+\subsection{Experimental setup}
+We use random quadratic systems with $m = 2n$ and $n \in \{40, 45, 50, 55\}$ with $D = 4$ and $k = \{18,19\}$. For $D \ge 5$, it required more memory to store the Macaulay matrix, which wasn't possible on the 
+tested system. The system was an Intel i7 10th Gen with 12 threads, 16GB RAM, 4GB VRAM Nvidia GTX1650Ti. Each configuration was run once. The reported time of a phase is the time between the log messages that mark 
+its start and end, and the wall time is the running time of the whole program, which includes the search phase.
+
+\begin{table}[htpb]
+  \centering
+  \begin{tabular*}{0.5\textwidth}{@{\extracolsep{\fill}}l r}
+    \toprule
+    Parameters & Values \\ \midrule
+    \texttt{seed} & 0x6a381fbb \\
+    \texttt{warmup\_runs} & 0 \\
+    \texttt{test\_runs} & 1 \\
+    \bottomrule
+  \end{tabular*}
+  \caption{Parameters and values used across all the runs of the solver for both the baseline and the implemented solver.}
+  \label{tab:parameters-global}
+\end{table}
+
+\section{Results}
+
+\begin{table}[htpb]
+\centering
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}c c c c c c r r r}
+\toprule
+n & m & D & k & \texttt{kf\_var} & \texttt{sub\_fvar} & \multicolumn{3}{c}{Wall time (s)} \\ \midrule
+ &  &  &  &  &  & Baseline & Variant 1 & Variant 2 \\ \midrule
+40 & 80 & 4 & 18 & 8 & 4 & 50.68 & 41.43 & 40.12 \\
+45 & 90 & 4 & 18 & 8 & 4 & 94.77 & 81.38 & 80.44 \\
+50 & 100 & 4 & 19 & 10 & 10 & 236.23 & 199.61 & 192.78 \\
+55 & 110 & 4 & 19 & 12 & 12 & 1402.52 & 1355.66 & 1338.70 \\
+\bottomrule
+\end{tabular*}
+\caption{Parameters used for the baseline implementation and the current implementation, with the total running time in seconds. Variant 1 prunes the rows and keeps $r$ candidates, Variant 2 also draws $n_\ell + r$ 
+rows at random. The running time includes the search phase.}
+\label{tab:parameters}
+\end{table}
+
+\subsection{Number of polynomials and rows}
+\tbl{tab:rows} shows that every run returns exactly $r = n$ valid polynomials. The corank reported by the solver is the number of valid polynomials among the $r$ candidate rows, so it can not exceed $r$. The value 
+$r$ means that all candidates were valid. Variant 2 generates 2.1\% to 5.9\% fewer rows than the pool of Variant 1, and the saving does not grow steadily with n, 2.7\%, 5.8\%, 2.1\% and 5.9\% for $n \in 
+\{40, 45, 50, 55\}$. The share of missing pivots rises by 1.1 to 3.3 percentage points.
+
+\begin{table}[htpb]
+\centering
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}c r r r c r r}
+\toprule
+n & Rows, pool & Rows, drawn & Saved & Corank & \multicolumn{2}{c}{Missing pivots (\%)} \\ \midrule
+ &  &  &  &  & Variant 1 & Variant 2 \\ \midrule
+40 & 62440 & 60730 & 2.7\% & 40 & 35.7 & 37.0 \\
+45 & 89145 & 83940 & 5.8\% & 45 & 31.6 & 34.6 \\
+50 & 122550 & 119921 & 2.1\% & 50 & 32.6 & 33.7 \\
+55 & 163405 & 153841 & 5.9\% & 55 & 28.4 & 31.7 \\
+\bottomrule
+\end{tabular*}
+\caption{Rows generated and polynomials obtained for each $n$. The pool is the set of rows left by the criteria, drawn is $n_\ell + r$. No invalid polynomials were found in any run.}
+\label{tab:rows}
+\end{table}
+
+\subsection{Size of the reduced matrix}
+With fewer rows there are fewer pivots, so more rows end up in the dense block and the reduced matrix grows (\tbl{tab:reduced}). The size in the table is the size of the reduced matrix stored as a dense bit matrix, 
+computed from the measured dimensions. It is not a measured peak of memory use. For n = 55 it grows from 1348 to 1535 MiB, which is a rise of 13.9\%, while the number of rows of the sparse Macaulay matrix falls by 
+5.9%.
+
+\begin{table}[htpb]
+\centering
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}c r r c r r c}
+\toprule
+n & Variant 1 & Variant 2 & Rows & \multicolumn{3}{c}{Dense size (MiB)} \\ \midrule
+ & rows $\times$ cols & rows $\times$ cols & change & Variant 1 & Variant 2 & change \\ \midrule
+40 & 21714 $\times$ 63075 & 22490$\times$63\,851 & +3.6\% & 163 & 171 & +4.8\% \\
+45 & 26561 $\times$ 106842 & 29114$\times$109\,395 & +9.6\% & 338 & 380 & +12.2\% \\
+50 & 39076 $\times$ 170331 & 40425$\times$171\,680 & +3.5\% & 793 & 827 & +4.3\% \\
+55 & 43711 $\times$ 258701 & 48811$\times$263\,801 & +11.7\% & 1348 & 1535 & +13.9\% \\
+\bottomrule
+\end{tabular*}
+\caption{Dimensions of the reduced matrix and its size as a dense bit matrix. The sizes are computed from the dimensions, not measured. The sparse Macaulay matrix and the peak memory of the process were not recorded.}
+\label{tab:reduced}
+\end{table}
+
+\subsection{Time}
+\tbl{tab:phases} split the preprocessing time into its phases. The Macaulay build is faster with the draw in every run, but the reduced-matrix build and the Gaussian elimination take longer from $n = 55$.
+The elimination dominates the total, and it grows with the reduced matrix. The preprocessing is $3.5\%$, $4.2\%$ and $7.7\%$ faster for $n = 40, 45, 50$, and $19.1\%$ and $28.5\%$ slower for $n = 55$.
+The crossover lies between $n = 50$ and $n=55$.
+
+\begin{table}[htpb]
+\centering
+\scriptsize
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}} c r r r r r r r}
+\toprule
+n & Macaulay & Pivoting & Reduced matrix & Gauss & Total & Change \\ \midrule
+40 & 3.8 $\to$ 3.6 & 0.4 $\to$ 0.4 & 7.3 $\to$ 7.2 & 29.3 $\to$ 28.1 & 40.8 $\to$ 39.3 & -3.8\% \\
+45 & 10.3 $\to$ 9.0 & 0.8 $\to$ 0.9 & 12.5 $\to$ 15.8 & 55.1 $\to$ 52.4 & 78.8 $\to$ 78.0 & -1.0\% \\
+50 & 24.3 $\to$ 21.1 & 1.7 $\to$ 1.8 & 27.7 $\to$ 29.5 & 116.6 $\to$ 111.3 & 170.3 $\to$ 163.6 & -3.9\% \\
+55 & 55.8 $\to$ 44.3 & 3.1 $\to$ 3.3 & 37.7 $\to$ 55.0 & 195.1 $\to$ 183.5 & 291.6 $\to$ 286.0 & -1.9\% \\
+\bottomrule
+\end{tabular*}
+\caption{Time per phase of the preprocessing in seconds, from Variant 1 to Variant 2.}
+\label{tab:phases}
+\end{table}
+
+The total running time (\tbl{tab:parameters}) is lower than the baseline for both variants at every size. Variant 2 is $20.8\%$, $15.1\%$, $18.4\%$ and $4.6\%$ faster for $n = 40, 45, 50, 55$, and Variant 1 is
+$18.3\%$, $14.1\%$, $15.5\%$ and $3.3\%$ faster. The random draw therefore adds only $1.2\%$ to $3.4\%$ over Variant 1, which is the size of differences that one run per configuration can not separate from noise.
+The relative gain falls at $n = 55$ because the preprocessing is only $21\%$ of the running time there, so the search phase dominates; for $n = 40, 45, 50$ the preprocessing is $98\%$, $97\%$ and $85\%$ of it.
+The baseline is compared by wall time only, because its phase times are not in the parsed logs. The baseline also lacks the three fixes mentioned above, so the difference to Variant 1 is not only the effect of the 
+criteria.
+
+\section{Conclusions}
+We applied the criteria and the row budget of Vidal et al. to the GPU implementation of the Crossbred algorithm for random systems with $m = 2n$, $D = 4$ and $n \in \{40, 45, 50, 55\}$, with $k = 18$ or $k = 19$. 
+The claim about the number of polynomials holds: $n_\ell + r$ random rows give exactly $r$ valid polynomials in all runs. The saving in rows is small: the criteria remove $3.6\%$ to $4.9\%$ of the rows, and the draw 
+$2.1\%$ to $5.9\%$ more, because $n_\ell$ is much larger than $r$ at these sizes. The draw raises the share of missing pivots, so the reduced matrix is up to $11.7\%$ larger in rows and $13.9\%$ larger as a dense 
+matrix, but the preprocessing is still $1.0\%$ to $3.9\%$ faster.
+
+Preprocessing the Macaulay matrix improves the running time at every size we measured, by $15.1\%$ to $20.8\%$ for $n \le 50$ and by $4.6\%$ for $n = 55$. The gain falls with $n$ because the time for the search 
+phase grows, and most of it comes from removing the redundant rows and keeping $r$ candidates, not from the random draw.
+
+The improvement over the baseline is only small. The speed-up comes mostly from removing the redundant rows and keeping $r$ candidates, and the random draw does not add a gain for $n \ge 50$ and costs memory in the 
+reduced matrix.
+
+\section{Reflection}
+
+The main challenge was to relate the paper to the existing GPU code. The paper describes the algorithm in terms of series and polynomial counts, while the implementation works with sparse rows, pivots and a dense 
+block, so a part of the project was to find where the surplus rows are generated and how the corank can be read from the solver. A second lesson was about measurements. The row counts alone suggest a saving, but the 
+phase times show that the savings in the construction are offset in the reduction. A third was that single runs are not enough, and that memory should be recorded from the start. The missing memory measurements are 
+the things I would do differently.
+
+\printbibliography
+
+\end{document}
