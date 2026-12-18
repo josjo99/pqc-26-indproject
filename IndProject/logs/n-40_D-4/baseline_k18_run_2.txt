@@ -1,0 +1,233 @@
+        0.00 - [+] record initial timestamp...
+        0.00 - option algorithm: crossbred
+        0.00 - option challenge: /home/joshua/github/post-quantum-cryptography-26/IndProject/challenges/challenge-1-40-0
+        0.00 - option macaulay_deg: 4
+        0.00 - option: verbose
+        0.00 - option mac_stats: on
+        0.00 - option seed: 1782063035
+        0.00 - option keep_var: 18
+        0.00 - option kf_var: 8
+        0.00 - option sub_fvar: 4
+        0.00 - option time_csv: logs/n-40_D-4/baseline_k18_times.csv
+        0.00 - [+] system info:
+        0.00 - [!] error opening file: /sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq
+        0.00 - 	CPU frequency: -1.000000
+        0.00 - 	proc status (System Info):
+        0.00 - 	proc status:
+        0.00 - 		VmPeak:	    3996 kB
+        0.00 - 		VmSize:	    3996 kB
+        0.00 - 		VmLck:	       0 kB
+        0.00 - 		VmPin:	       0 kB
+        0.00 - 		VmHWM:	    1276 kB
+        0.00 - 		VmRSS:	    1276 kB
+        0.00 - 		VmData:	     300 kB
+        0.00 - 		VmStk:	     136 kB
+        0.00 - 		VmExe:	     604 kB
+        0.00 - 		VmLib:	    1752 kB
+        0.00 - 		VmPTE:	      44 kB
+        0.00 - 		VmSwap:	       0 kB
+        0.00 - [+] random seed: 0x6a381fbb
+        0.00 - [+] reading challenge from: /home/joshua/github/post-quantum-cryptography-26/IndProject/challenges/challenge-1-40-0
+        0.00 - 		field: GF(2)
+        0.00 - 		number of variables: 40
+        0.00 - 		number of equations: 80
+        0.00 - 		seed: 0
+        0.00 - 		reading equations...
+        0.00 - [+] sanity check...
+        0.00 - 		deg:4
+        0.00 - 		specified maximal MQ system density: 0.500000
+        0.00 - 		number of monomials that must be eliminated: 60690
+        0.00 - 		number of monomials that can be turned into linear terms: 41401
+        0.00 - 		maximal number of independent rows in Macaulay matrix: 62440
+        0.00 - 		maximal number of equations that can be extracted: 1750
+        0.00 - 		computing indices of non-linear terms...
+        0.00 - 		indices seperation start
+        0.00 - 		mac idx map start
+        0.00 - 		mac idx map end
+        0.00 - 		keep 64 equation candidates for sub-system
+        0.00 - 		expected maximal ratio of missing pivot rows: 0.350000
+        0.00 - 		expected maximal size of reduced Macaulay matrix: 159.29 MB
+        0.00 - [+] checking GPU devices...
+        0.34 - 		detected 1 GPU devices
+        0.55 - 		using GPU device 0: NVIDIA GeForce GTX 1650 Ti
+        0.55 - 		reset device...
+        0.55 - [+] CUDA info:
+        0.55 - 		Runtime version: 12.9
+        0.55 - 		Capability: 7.5
+        0.55 - 		Global memory size: 4095.69MB (4294639616 bytes)
+        0.55 - 		GPU clock rate: 1485.00 MHz
+        0.55 - 		Memory clock rate: 6001.00 MHz
+        0.55 - 		Memory bus width: 128 bits
+        0.55 - 		Max memory pitch: 2048.00 MB
+        0.55 - 		L1 support global cache? yes
+        0.55 - 		L1 support local cache? yes
+        0.55 - 		L2 cache size: 1048576 bytes
+        0.55 - 		Constant memory size: 65536 bytes
+        0.55 - 		Shared memory size per block: 49152 bytes
+        0.55 - 		Number of registers available per block: 65536
+        0.55 - 		Max number of threads per block: 1024
+        0.55 - 		Number of registers available per thread: 64
+        0.55 - 		Warp size: 32
+        0.55 - 		Max number of threads per multiprocessor: 1024
+        0.55 - 		Number of multiprocessors: 16
+        0.55 - 		Max sizes of each dimension of a block: (1024 x 1024 x 64)
+        0.55 - 		Max sizes of each dimension of a grid: (2147483647 x 65535 x 65535)
+        0.55 - 		Concurrent copy and execution? yes
+        0.55 - 		Launch concurrent kernels? yes
+        0.55 - 		Number of asynchronous engines: 2
+        0.55 - [+] end CUDA info
+        0.64 - 		available amount of memory: 3290.75 MB
+        0.64 - 		mailbox size: 32768
+        0.64 - 		memory needed for the mailbox: 0.38 MB
+        0.64 - 		memory needed per warp: 418.00 KB
+        0.64 - 		can launch at most 8060 warps (257920 threads) on device 0
+        0.64 - 		launching 8 warps (2^8 threads)
+        0.64 - 		memory needed for graycode enumeration: 3.27 MB
+        0.64 - 		dimension of grid: 2 x 1 x 1
+        0.64 - 		dimension of block: 128 x 1 x 1
+        0.64 - 		search space for each thread: 2^10
+        0.64 - [+] initializing threadpool...
+        0.64 - 		detected 6 cores, using 6 threads
+        0.64 - [+] performing Gauss-Jordan elimination on initial MQ system
+        0.64 - [+] computing Macaulay matrix...
+        0.64 - 	proc status (Starting Memory Measurement):
+        0.64 - 	proc status:
+        0.64 - 		VmPeak:	25698544 kB
+        0.64 - 		VmSize:	25692540 kB
+        0.64 - 		VmLck:	       0 kB
+        0.64 - 		VmPin:	       0 kB
+        0.64 - 		VmHWM:	  116564 kB
+        0.64 - 		VmRSS:	  116564 kB
+        0.64 - 		VmData:	  130032 kB
+        0.64 - 		VmStk:	     136 kB
+        0.64 - 		VmExe:	     604 kB
+        0.64 - 		VmLib:	   26172 kB
+        0.64 - 		VmPTE:	     364 kB
+        0.64 - 		VmSwap:	       0 kB
+        0.64 - 	proc status (Memory After Creating mac):
+        0.64 - 	proc status:
+        0.64 - 		VmPeak:	25698544 kB
+        0.64 - 		VmSize:	25692540 kB
+        0.64 - 		VmLck:	       0 kB
+        0.64 - 		VmPin:	       0 kB
+        0.64 - 		VmHWM:	  116564 kB
+        0.64 - 		VmRSS:	  116564 kB
+        0.64 - 		VmData:	  130032 kB
+        0.64 - 		VmStk:	     136 kB
+        0.64 - 		VmExe:	     604 kB
+        0.64 - 		VmLib:	   26172 kB
+        0.64 - 		VmPTE:	     364 kB
+        0.64 - 		VmSwap:	       0 kB
+        0.97 - 	proc status (Memory After initialising, mac_init_perm):
+        0.97 - 	proc status:
+        0.97 - 		VmPeak:	25698544 kB
+        0.97 - 		VmSize:	25692540 kB
+        0.97 - 		VmLck:	       0 kB
+        0.97 - 		VmPin:	       0 kB
+        0.97 - 		VmHWM:	  117184 kB
+        0.97 - 		VmRSS:	  117184 kB
+        0.97 - 		VmData:	  130032 kB
+        0.97 - 		VmStk:	     136 kB
+        0.97 - 		VmExe:	     604 kB
+        0.97 - 		VmLib:	   26172 kB
+        0.97 - 		VmPTE:	     364 kB
+        0.97 - 		VmSwap:	       0 kB
+        0.97 - 		expected number of terms in a row: 410.50
+        0.97 - 		maximal number of terms in a row: 0.00
+        0.97 - 		average number of terms in a row: 0.00 (0.00)
+        0.97 - [+] pivoting Macaulay matrix...
+        0.97 - 		converting non-pivot rows into dense format...
+        0.97 - 		converting pivot rows into compact format...
+        0.97 - 	proc status (Memory After Pivot finding, mac_pvt):
+        0.97 - 	proc status:
+        0.97 - 		VmPeak:	25698544 kB
+        0.97 - 		VmSize:	25692540 kB
+        0.97 - 		VmLck:	       0 kB
+        0.97 - 		VmPin:	       0 kB
+        0.97 - 		VmHWM:	  117448 kB
+        0.97 - 		VmRSS:	  117448 kB
+        0.97 - 		VmData:	  130032 kB
+        0.97 - 		VmStk:	     136 kB
+        0.97 - 		VmExe:	     604 kB
+        0.97 - 		VmLib:	   26172 kB
+        0.97 - 		VmPTE:	     364 kB
+        0.97 - 		VmSwap:	       0 kB
+        0.97 - 		not_found 21674 
+        0.97 - 		building 60754 of 65680 rows...
+        1.32 - 	proc status (Memory After Building rows, mac_build_rows):
+        1.32 - 	proc status:
+        1.32 - 		VmPeak:	25780916 kB
+        1.32 - 		VmSize:	25780916 kB
+        1.32 - 		VmLck:	       0 kB
+        1.32 - 		VmPin:	       0 kB
+        1.32 - 		VmHWM:	  205616 kB
+        1.32 - 		VmRSS:	  205616 kB
+        1.32 - 		VmData:	  218408 kB
+        1.32 - 		VmStk:	     136 kB
+        1.32 - 		VmExe:	     604 kB
+        1.32 - 		VmLib:	   26172 kB
+        1.32 - 		VmPTE:	     544 kB
+        1.32 - 		VmSwap:	       0 kB
+        1.32 - 		expected number of terms in a row: 410.50
+        1.32 - 		maximal number of terms in a row: 403.00
+        1.32 - 		average number of terms in a row: 336.25 (3182.38)
+        1.74 - 	proc status (Memory After Pivot Transformation, mac_pvt_transform):
+        1.74 - 	proc status:
+        1.74 - 		VmPeak:	26302520 kB
+        1.74 - 		VmSize:	26302520 kB
+        1.74 - 		VmLck:	       0 kB
+        1.74 - 		VmPin:	       0 kB
+        1.74 - 		VmHWM:	  726500 kB
+        1.74 - 		VmRSS:	  726500 kB
+        1.74 - 		VmData:	  740012 kB
+        1.74 - 		VmStk:	     136 kB
+        1.74 - 		VmExe:	     604 kB
+        1.74 - 		VmLib:	   26172 kB
+        1.74 - 		VmPTE:	    1560 kB
+        1.74 - 		VmSwap:	       0 kB
+        1.74 - 		number of pivots not found: 21674 (35.71%)
+        1.74 - 		extra memory used for dense rows: 264.69 MB
+        1.74 - 		extra memory used for compact rows: 244.68 MB
+        1.74 - 		average number of slots for compact row: 101.96 (10094.69)
+        1.74 - 	proc status (Memory before reducing rmac_create):
+        1.74 - 	proc status:
+        1.74 - 		VmPeak:	26302520 kB
+        1.74 - 		VmSize:	26302520 kB
+        1.74 - 		VmLck:	       0 kB
+        1.74 - 		VmPin:	       0 kB
+        1.74 - 		VmHWM:	  726500 kB
+        1.74 - 		VmRSS:	  726500 kB
+        1.74 - 		VmData:	  740012 kB
+        1.74 - 		VmStk:	     136 kB
+        1.74 - 		VmExe:	     604 kB
+        1.74 - 		VmLib:	   26172 kB
+        1.74 - 		VmPTE:	    1560 kB
+        1.74 - 		VmSwap:	       0 kB
+        1.74 - [+] computing reduced Macaulay matrix...
+       12.44 - 		dimension of reduced Macaulay matrix: 21738 x 63075
+       12.44 - 		extra memory used for reduced Macaulay matrix: 163.69 MB
+       12.44 - [+] performing Gaussian elimination on reduced Macaulay matrix...
+       12.44 - 		using GPU...
+       12.44 - 		copying reduced Macaulay matrix to GPU...
+       12.57 - 		reducing with GPU...
+       49.57 - 		copying reduced Macaulay matrix back to the host...
+       49.61 - 		restoring row order on the host...
+       49.61 - [+] packing sub-system...
+       49.61 - 		dimension of sub-system: 64 x 41401
+       49.61 - 		initial sparsity of the sub-system: 0.50057
+       49.65 - 		number of invalid equations: 0
+       49.65 - 		can extract 64 equations from reduced Macaulay matrix
+       49.65 - 		suggested to keep 32 equations
+       49.65 - 		keeping 32 equations...
+       49.66 - [+] checking the status of GPU master thread...
+       49.66 - [+] fixing 4 variables in the sub-system
+       49.66 - [+] initializing graycode data structure...
+       49.70 - 		copying last order paritial derivatives (840 bytes) to GPU...
+       49.71 - [+] bruteforcing with GPU...
+       49.72 - [+] checking solution candidates...
+       49.72 - 		number of solution candidates: 1
+       49.72 - 		number of filtered false positives: 17
+       49.72 - [+] destroying threadpool...
+       49.84 - [+] solution found: 
+			[1, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 0]
+[exit] 0

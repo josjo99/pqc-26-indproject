@@ -1,0 +1,421 @@
+\documentclass[11pt]{article}
+% \usepackage[utf8]{inputenc}
+\usepackage[myheadings]{fullpage}
+\DeclareUnicodeCharacter{0301}{\hspace{-1ex}\'{ }}
+% Package for headers
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+
+% For figures and stuff
+\usepackage{graphicx, wrapfig, subcaption, setspace, booktabs}
+\usepackage[T1]{fontenc}
+
+% Change for different font sizes and families
+\usepackage[font=small, labelfont=bf]{caption}
+\usepackage{fourier}
+\usepackage[protrusion=true, expansion=true]{microtype}
+
+% Maths
+\usepackage{amsmath,amssymb}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{wrapfig}
+\usepackage[colorinlistoftodos]{todonotes}
+\usepackage[colorlinks=true, allcolors=blue]{hyperref}
+
+% Bibliography
+\usepackage{biblatex}[backend=bibtex]
+\addbibresource{references.bib}
+
+%% Language and font encodings
+\usepackage[english]{babel}
+\usepackage{csquotes}
+
+
+\newcommand{\HRule}[1]{\rule{\linewidth}{#1}}
+\newcommand{\tbl}[1]{Table \ref{#1}}
+\newcommand{\eqn}[1]{Equation \eqref{#1}}
+\newcommand{\fig}[1]{Figure \ref{#1}}
+
+\onehalfspacing
+\setcounter{tocdepth}{5}
+\setcounter{secnumdepth}{5}
+
+%% Sets page size and margins
+\usepackage[a4paper,top=2cm,bottom=1.5cm,left=2cm,right=2cm,marginparwidth=1.5cm]{geometry}
+
+\pagestyle{fancy}
+\fancyhf{}
+
+% Header and footer information
+\setlength\headheight{15pt}
+\fancyhead[L]{S1140063}
+\fancyhead[R]{Joshua John Gigi}
+\fancyfoot[R]{\thepage}
+ \setlength {\marginparwidth }{2cm}
+\begin{document}
+
+\date{}
+
+% Do not change anything here except in \LARGE \textbf{This is the title of the essay}
+% /hline before and after the title makes those horoziontal lines appear, you can change the appearance by changing the 2pt to different sizees
+\title{ \normalsize RADBOUD UNIVERSITY
+		\\ [1.0cm]
+		% Change to your faculty if needed
+		\includegraphics[width=25mm]{img/in_dei_nomine_feliciter.eps}  \\[.5cm]
+		Faculty of Science\\ [1.0cm]
+    \Large NWI-IMC080 Post-Quantum Cryptography\\ [1.0cm]
+		\HRule{2pt} \\
+		\LARGE \textbf{Evaluation of Improved preprocessing for the Crossbred algorithm in larger systems}
+		\HRule{2pt} \\ [0.5cm]
+		\normalsize \today \vspace*{5\baselineskip}}
+
+\date{}
+
+\author{
+    Individual project report \\[0.5cm]
+		Joshua John Gigi (S1140063)            \\[1cm]
+		%  Supervised by:        \\
+		%  FirstName LastName, External Company \\
+		%  FirstName LastName, Radboud University
+ }
+
+\maketitle
+% \newpage
+\tableofcontents
+
+\newpage
+\section*{Abstract}
+
+Niederhagen, Ning, and Yang adapted the Crossbred algorithm of Joux and Vitse for solving MQ systems over $\mathbb{F}_2$ to GPUs~\cite{lloptim}. Their preprocessing builds the full Macaulay matrix and reduces
+it with Gaussian elimination. Vidal et al.~\cite{preproc} observed that this construction produces more rows, and so more polynomials, than the search needs. They give criteria to remove dependent rows and to cap 
+the number of rows per stripe of the matrix, but their Magma implementation only covers $n \le 33$.
+
+We implement the stripe-wise row selection in the GPU solver of \cite{lloptim}, for $D \in \{3,4,5\}$. Larger sizes need larger sub-systems of degree $d>1$ with a Gray code search that handles them and a
+block Lanczos kernel computation on the GPU to replace Gaussian elimination. We compare the result with the original solver on random systems with $m=2n$ and $n \in \{40,45,50,55\}$ at $D=4$. The two solvers use 
+different $d$ and $k$, so we compare both configurations and the criteria.
+
+\section{Introduction}
+
+Given $m$ quadratic polynomials $f_1,\dots,f_m$ in $n$ variables $x_1,\dots,x_n$ over $\mathbb{F}_2$, we try to find a common root. This problem, known as the Multivariate Quadratic (MQ) problem, is NP-hard~\cite{np}. 
+It underlies the security of multivariate signature schemes such as UOV and its variants~\cite{uov}. Parameters of such schemes are chosen from the estimated cost of running the best known solvers, so solvers 
+capable to run on realistic sizes are important. The Fukuoka MQ Challenge~\cite{fukuoka} provides public instances, with $m = 2n$ in the overdetermined category that we consider.
+
+Some current approaches to solving MQ systems are linearisation and Gr\"obner basis methods, such as XL \cite{xl} and F4 \cite{f4}. The cost is governed by the degree of regularity of the system~\cite{bfs}.
+On the other side, exhaustive search can be implemented very efficiently, especially on GPUs~\cite{bouillaguet}. Hybrid methods fix some variables and solve the remaining system algebraically~\cite{bfp}. The
+Crossbred algorithm by Joux and Vitse~\cite{jv} combines these ideas. It builds a Macaulay matrix of degree $D$, computes polynomials of a lower degree $d$ in $k$ of the variables, and then specialises the other
+$n-k$ variables so that each specialisation gives a small linear system. It was used to solve instances of the Fukuoka challenge. Niederhagen, Ning, and Yang~\cite{lloptim} adapted the algorithm to GPUs, where the
+construction and reduction of the Macaulay matrix are the preprocessing phase, followed by a highly parallel search using Gray code enumeration over the specialisations. Their solver builds the full Macaulay matrix
+and reduces it with Gaussian elimination, and it supports $d=1$ only.
+
+Vidal et al.~\cite{preproc} analysed this preprocessing step, building on their analysis of admissible parameters~\cite{vidal24}. They observed that the construction step may generate more polynomials than are 
+necessary, and they propose criteria to remove dependent rows of the Macaulay matrix and to limit the number of generated polynomials, together with a notion of admissible parameters $(D,d,k)$ and corrected cost 
+formulas. Their implementation is in Magma, is not optimised, and only covers $n \le 33$. It is not known whether the savings carry over to larger systems and to an optimised implementation.
+
+Hybrid approaches trade the number of fixed variables against the cost of the algebraic step~\cite{bfp}. Crossbred is suitable for GPUs because the search handles each specialisation as a small, independent linear 
+system. Two changes to the baseline follow from this. First, a larger $d$ allows a larger $k$, which leaves fewer specialisations to search. Second, the sub-matrix of non-linear columns is sparse, and an iterative 
+method such as block Lanczos~\cite{montgomery} or block Wiedemann~\cite{coppersmith} can be used to find its kernel without making it dense, as Gaussian elimination does. Such methods are standardly used in large 
+factoring and discrete-logarithm computations.
+
+% Research Question
+\par\noindent\rule{\textwidth}{0.4pt}
+\begin{center}
+    \textit{In a practical implementation, does the improved preprocessing of the Macaulay matrix give adequate benefits in time and space for systems with $n \in \{40,\dots,55\}$?}
+\end{center}
+\par\noindent\rule{\textwidth}{0.4pt}
+
+\section{Preliminaries}
+
+\subsection{MQ Problem}
+Let $f_1,\dots,f_m \in \mathbb{F}_2[x_1,\dots,x_n]$ be quadratic polynomials. We work in the quotient ring where $x_i^2 = x_i$. The Macaulay matrix $\mathrm{Mac}_{D}$ has as rows, all products $u f_i$ with
+$u$ a monomial of degree at most $D-2$, and as columns, all monomials of degree at most $D$. Therefore, the number of rows is given by $N_{rows}=m\sum_{i=0}^{D-2}\binom{n}{i}$ and the number of columns by 
+$N_{cols}=\sum_{i=0}^{D}\binom{n}{i}$. Any vector in the row space is a polynomial in the ideal generated by the $f_i$ and has degree at most $D$.
+
+\subsection{The Crossbred Algorithm}
+The variables are split into the first $k$ variables and the remaining $n-k$. The columns are ordered so that the monomials of degree larger than $d$ in the first $k$ variables, the non-linear columns, come first. 
+Let $M_k$ denote the sub-matrix on these columns, with $N_{nl}$ columns. A vector in the left kernel of $M_k$ is a polynomial of degree at most $d$ in the first $k$ variables, and of arbitrary degree (up to $D$) in 
+the other variables. For every assignment of the $n-k$ variables it becomes a polynomial of degree at most $d$ in $k$ variables. If at least $N=\sum_{i\le d}\binom{k}{i}$ independent such polynomials are available, 
+the assignment gives a linear system in the monomials of degree at most $d$, which is solved by linearisation. The algorithm therefore has two phases, a preprocessing phase that builds the Macaulay matrix and 
+computes the left kernel of $M_k$, and a search over the $2^{n-k}$ assignments.
+
+\subsection{Admissibility of the parameters}\label{sec:admissibility}
+
+Vidal et al.~\cite{preproc} observe that the full matrix gives a kernel far larger than needed, and give two ways to avoid the surplus. First, some rows are linear combinations of others. The Frobenius relation
+$f_i \cdot f_i = f_i$ over $\mathbb{F}_2$ and General relations $f_i f_j = f_j f_i$ make some rows redundant, and a criterion applied on the pivots of the rows of degree $D-2$ identifies them during row generation. 
+Second, the matrix is built stripe by stripe, where a stripe $(D',d')$ holds the rows of degree $D'$ whose multipliers have $d'-1$ variables among the first $k$ (~\cite[Lemma 1]{preproc}), and each 
+stripe has a cap on its number of rows. \cite[Corollary 1]{preproc} shows that it suffices to build a matrix with $ N_{nl} + r + 1$ rows, which has corank $r$ such that the algorithm then needs $r$
+independent vectors of the left kernel.
+
+The parameters $(D,d,k)$, called admissible parameters, must be chosen so that enough independent polynomials exist~\cite{vidal24}. The number of independent polynomials $g^k_{D,d}$ is predicted by a generating 
+series for semi-regular systems~\cite{bfs,vidal24}, and $D < D_{reg}$.
+
+\tbl{tab:admissible} lists the parameters we tested for our experiments.
+
+\begin{table}[hptb]
+\centering
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}c c c c r r c c r r}
+\toprule
+ & & & \multicolumn{3}{c}{$d=1$} & \multicolumn{4}{c}{$d=2$} \\
+\cmidrule(lr){4-6}\cmidrule(lr){7-10}
+$n$ & $m$ & $D_{reg}$ & $k$ & $g^k_{3,1}$ & $g^k_{4,1}$ & $k$ & $r$ & $g^k_{3,2}$ & $g^k_{4,2}$ \\ \midrule
+40 & 80 & 5 & 18 & $-1055$ & 1750 & 25 & 340 & $-300$ & 3310 \\
+45 & 90 & 6 & 18 & $-960$ & 5250 & 27 & 396 & $-495$ & 540 \\
+50 & 100 & 6 & 19 & $-1341$ & 2679 & 28 & 428 & $-476$ & 1327 \\
+55 & 110 & 7 & 19 & $-1136$ & 9619 & 29 & 461 & $-464$ & 2276 \\
+\bottomrule
+\end{tabular*}
+\caption{Parameters of the tests using $D,k$ and the largest admissible value for the given $d$. The baseline uses $d=1$ and the new solver $d=2$. A negative $g^k_{D-1,d}$ means that the cap is not justified at $(D,d,k)$.}
+\label{tab:admissible}
+\end{table}
+
+
+
+\subsection{Kernel Computation using Block Lanczos}\label{sec:lanczos}
+
+The preprocessing needs $r$ independent vectors $w$ with $w^{\top}M_k=0$, the left kernel of the sparse $N\times N_{nl}$ matrix $M_k$. Gaussian elimination makes the matrix dense as it proceeds. Black-box methods 
+avoid this because they only multiply vectors by the matrix. Block Lanczos~\cite{montgomery} and block Wiedemann~\cite{coppersmith} are the standard approaches, used in large factoring and 
+discrete-logarithm computations, and Vidal et al.~\cite{preproc} assume one of them in their cost analysis. Their cost is proportional to the number of rows ~\cite[Prop.~7]{preproc}.
+
+Block Lanczos iterates on the symmetric matrix $A=M_kM_k^{\top}$ and handles a block of 64 vectors at once, by storing the 64 bits of one row in a machine word (on a 64b machine). It needs about $\frac{N_{nl}}{63}$ 
+iterations, each costing two products with $M_k$, one by $M_k^{\top}$ and one by $M_k$. We consider two properties. First, a null vector of $A$ need not be a left kernel vector of $M_k$, since $M_kM_k^{\top}w=0$ 
+does not imply $M_k^{\top}w=0$ over $\mathbb{F}_2$, so the result must be filtered. Second, one run gives at most 64 vectors, which behave like random elements of the kernel. About $r+2$ such vectors are needed to obtain $r$ 
+independent ones~\cite{preproc}, so the algorithm must be restarted from new random vectors. The cost of the kernel step is therefore $N_{runs} \times N_{itr} \times \text{(cost of two sparse products)}$.
+
+\subsection{The search phase}\label{sec:search}
+
+Let $y=(x_{k+1},\dots,x_n)$ be the $n-k$ specialised variables. For each of the $2^{n-k}$ assignments of $y$, the $m$ original equations and the $r$ polynomials from preprocessing become polynomials of degree at 
+most $d$ in the first $k$ variables. These are solved by linearisation where every monomial of degree at most $d$ is a new unknown, which gives a linear system with $N$ unknowns. It has a 
+solution only if enough independent equations are available, i.e.  $r=N+n-k-1$ polynomials.
+\begin{equation}\label{eq:r}
+	r=N+n-k-1 \qquad N=\sum_{i\le d}\binom{k}{i}
+\end{equation} 
+
+For $d=1$ the system is linear in the $k$ variables themselves. For $d=2$, $N=1+k+\binom{k}{2}$ unknowns and is only a linearisation. It's solution is still checked against the original equations.
+
+Enumerating the assignments in Gray code order makes consecutive assignments differ in one variable. The linear system of the next assignment is then obtained from the previous one by a finite-difference update 
+instead of being recomputed. As the polynomials have degree at most $D$ in $y$, derivatives up to order $D$ are needed~\cite{bouillaguet,jv}.
+
+% \section{Implementation} \label{sec:implementation}
+
+% We compare two solvers. The baseline is the GPU solver of Niederhagen, Ning and Yang~\cite{lloptim} with a single optimisation of building the rows, after reduction and per-phase timers added. 
+
+% The baseline solver builds the rows of the Macaulay matrix that have an independent leading monomial, finds a pivot row for each non-linear column, and reduces the rows without a pivot into a dense 
+% matrix over the missing pivots and the linear columns. Gaussian elimination on the GPU of this dense matrix gives 64 candidate polynomials, and 32 of them go to the search. Only $d=1$ is supported.
+
+% In the test solver, the rows are chosen stripe by stripe, for $D\in\{3,4,5\}$ and $1\le d<D$. Within a stripe the candidates are drawn without replacement and tested with the pivot criterion and is stopped when a 
+% stripe reaches its cap. A stripe with too few candidates passes its shortfall on to later stripes. The number of rows wanted is $N_{nl} + r$, and the selection records the number of candidates and removed rows per 
+% stripe.
+
+% The kernel of $M_k$ is computed on the GPU with the algorithm of Section~\ref{sec:lanczos}. A block of 64 vectors is an array of $N$ 64-bit words. $M_k$ is stored in compressed sparse row form, and also transposed 
+% if the GPU has room. Without the transposed copy, the product by $M_k^{\top}$ uses atomic XORs. The $64\times 64$ inner products are accumulated on the GPU and reduced on the host, which also inverts the small 
+% matrices. The update of the block applies them with 8-bit lookup tables.
+
+% After each run, the final block and the accumulated block (128 columns together) are combined by Gaussian elimination on an $N_{nl} \times 128$ matrix, which keeps the combinations $w$ with $M_k^{\top}w=0$, at most 
+% 64 per run. Each $w$ selects a set of Macaulay rows whose sum is a polynomial $p_j$ with no non-linear part, which we check. Runs start from new random vectors, and we keep the independent polynomials of at most 
+% $3+\lceil r/32\rceil$ runs, stopping when $r$ are found or when three runs in a row add nothing. The GPU holds $M_k$, the optional transposed copy and six block vectors, and no dense matrix is formed.
+
+% For $d\ge2$, the polynomials in the first $k$ variables have degree $d$, so an assignment gives a system of degree $d$ in $x_1,\dots,x_{k}$, which is solved by linearisation. The system is built, and the Gray code 
+% enumeration on the GPU updates the linear systems from one assignment to the next using derivatives up to order $D$. 
+
+\section{Implementation}
+\label{sec:implementation}
+
+We compare two solvers that share the pipeline of \cite{lloptim}.
+
+The baseline builds the rows of the Macaulay matrix that have an independent leading monomial, finds a pivot row for each non-linear column, and reduces the rows without a pivot into a dense matrix over the missing 
+pivots and the linear columns. Gaussian elimination on the GPU of this dense matrix gives about 64 candidate polynomials, and 32 of them go to the search.
+
+The new solver chooses the rows stripe by stripe, for $D\in\{3,4,5\}$ and $1\le d<D$. Within a stripe, candidates are drawn without replacement and tested with the pivot criterion, and the stripe stops when it 
+reaches its cap. A stripe with too few candidates passes its shortfall on to later stripes. The selection aims for $N_{nl} + r$ rows, with $r$ from \eqn{eq:r}, and records the number of candidates and removed rows 
+per stripe.
+
+The kernel of $M_k$ is computed on the GPU with the algorithm of Section~\ref{sec:lanczos}. A block of 64 vectors is an array of $R$ 64-bit words, where $R$ is the number of rows of $M_k$. $M_k$ is stored in 
+compressed sparse row form, and also transposed if the GPU has room. Without the transposed copy, the product by $M_k^{\top}$ uses atomic XORs. The $64\times 64$ inner products are accumulated on the GPU and 
+reduced on the host, which also inverts the small matrices, and the update of the block applies them with 8-bit lookup tables.
+
+After each run, the final block and the accumulated block (128 columns together) are combined by Gaussian elimination on an $N_{nl} \times 128$ matrix, which keeps the combinations $w$ with $M_k^{\top}w=0$, at most 
+64 per run. Each $w$ selects a set of Macaulay rows whose sum is a polynomial $p_j$ with no non-linear part, which we check. Runs start from new random vectors, and we keep the independent polynomials of at most 
+$3+\lceil r/32\rceil$ runs, stopping when $r$ are found or when three runs in a row add nothing. The GPU holds $M_k$, the optional transposed copy and six block vectors, and no dense matrix is formed.
+
+
+The Gray code search for $d=1$ updates the linear system from one assignment to the next with the derivatives of the polynomials up to order $D$ (Section~\ref{sec:search}). The update of order $o$ is a nested loop 
+over $o$ of the enumerated variables, and we write it out separately for each $D\in\{3,4,5\}$, instead of using one generic loop, so that the indices and the offsets into the derivative tables are known at compile 
+time. For $d>1$, a linear system is stored as $N$ columns, the kept monomials with those of degree $d$ first and the constant last, of $W$ 32-bit words each, 
+with one bit per equation. The variables of $y$ are split in three groups, similar to the search for $d=1$. $t_f$ variables are enumerated in Gray code order inside one thread block, $k_f$ variables are given by the 
+index of the thread block ($2^{k_f}$ blocks per launch), and the rest are looped over on the host. For each launch the host prepares, the tables of derivatives. The table of order $o$ holds the $o$-th order 
+derivative of the system for every set of $o$ of the $t_f$ variables, and only its last $\mathrm{cnt}[o]$ columns can be non-zero, so only those are stored. The tables of orders $0,\dots,D-1$ are per thread block, 
+and the table of order $D$ is shared by all blocks. The GPU reports candidate assignments, up to a cap per launch, and the host solves the linear system of each candidate and tests its solutions on the original 
+equations. The implementation supports $1\le d<D\in \{3,4,5\}$.
+
+
+\section{Experimental setup}
+
+We use random quadratic systems with $m=2n$ for $n\in\{40,45,50,55\}$ and $D=4$ with one fixed seed (\texttt{0x6a381fbb}) per size. The baseline and the test solver uses parameters specified in 
+(\tbl{tab:admissible}). The test machine has an Intel i7 10th generation CPU, 16GB RAM and an NVIDIA GTX 1650 Ti with 4\,GB VRAM. Every configuration was run twice and we report the median of the two runs.
+The preprocessing time $t_\mathrm{prep}$ is the time from the start of the row selection until the polynomials for the search are packed, the search time is the time from then until the solution is found, and the 
+wall time is the running time of the whole program. In the new solver the search runs through the assignments in a fixed order, and the solution was found in every run.
+
+At $D=5$ the Macaulay matrix at $n=40$ already has 856,080 rows, and the sparse matrix at $D=6$ and $n=40$ is estimated at 12.5 GiB before the dense part, close to the 16GB RAM of the machine, so $D=4$ is a hardware 
+limit and not a choice. A consequence is that the evaluation is at the degree where the saving of the criteria is smallest i.e. the full matrix and the matrix of the baseline differ by only 6--10\%.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Preprocessing time}
+
+\tbl{tab:time} gives the times and \tbl{tab:phases} the phases. The new solver has a faster preprocessing at $n=40,45,50$, with speed-ups of $2.45\times$, $1.51\times$ and $1.43\times$, and a slower one at 
+$n=55$ ($0.83\times$). The speed-up decreases with $n$, as the Lanczos time grows faster than the Gaussian elimination time: from $n=40$ to $n=55$ the Lanczos time grows by a factor 21, the elimination time by a 
+factor 6.9. The Lanczos times are 17.2, 56.7, 133.0 and 362.1 s, against 34.8, 62.7, 149.8 and 238.4s of elimination for the baseline. Block Lanczos needs 4695--15487 iterations in total, over 6 to 8 runs, for 
+matrices with 8.2M--30.2M non-zeros. Most of the time in both solvers belongs to linear algebra - 96--98\% of the preprocessing time. The selection of rows and the construction of the sparse rows, which are the 
+part of the pipeline that the criteria change, take at most 3.3\% of the preprocessing time of the new solver.
+
+\begin{table}[htpb]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}c l c r r r r r r}
+\toprule
+$n$ & solver & $(d,k)$ & rows & $t_\mathrm{prep}$ [s] & $t_\mathrm{search}$ [s] & $t_\mathrm{wall}$ [s] & $t_\mathrm{prep\_improv}$ & $t_\mathrm{wall\_improv}$ \\ \midrule
+40 & baseline & $(1,18)$ & 60{,}754 & 45.62 & 0.80 & 46.42 & -- & -- \\
+   & new & $(2,25)$ & 49{,}854 & 18.63 & 0.96 & 20.90 & 2.45 & 2.22 \\ \midrule
+45 & baseline & $(1,18)$ & 83{,}959 & 90.75 & 3.24 & 93.99 & -- & -- \\
+   & new & $(2,27)$ & 73{,}585 & 60.13 & 6.31 & 67.78 & 1.51 & 1.39 \\ \midrule
+50 & baseline & $(1,19)$ & 119{,}935 & 201.73 & 33.13 & 234.86 & -- & -- \\
+   & new & $(2,28)$ & 96{,}315 & 140.87 & 126.76 & 269.57 & 1.43 & 0.87 \\ \midrule
+55 & baseline & $(1,19)$ & 153{,}850 & 316.33 & 1{,}173.83 & 1{,}490.16 & -- & -- \\
+   & new & $(2,29)$ & 122{,}934 & 379.35 & 1{,}376.30 & 1{,}760.15 & 0.83 & 0.85 \\
+\bottomrule
+\end{tabular*}
+\caption{Median of two runs. ``Rows'' are the rows built (baseline) or selected (new solver), ``search'' is the time to a solution, and the last two columns are the speed-ups of the new solver against the baseline 
+of the preprocessing and wall time.}
+\label{tab:time}
+\end{table}
+
+\begin{table}[htpb]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}c l r r r r r}
+\toprule
+$n$ & solver & select + build & dense red. & elim. / Lanczos & pack & $t_\mathrm{prep}$ \\ \midrule
+40 & baseline & 1.01 & 9.79 & 34.78 & 0.03 & 45.62 \\
+   & new & 0.62 & -- & 17.95 & 0.06 & 18.63 \\ \midrule
+45 & baseline & 3.44 & 24.53 & 62.72 & 0.06 & 90.75 \\
+   & new & 1.01 & -- & 58.88 & 0.24 & 60.13 \\ \midrule
+50 & baseline & 5.90 & 45.89 & 149.80 & 0.13 & 201.73 \\
+   & new & 1.70 & -- & 138.55 & 0.62 & 140.87 \\ \midrule
+55 & baseline & 9.60 & 67.92 & 238.38 & 0.44 & 316.33 \\
+   & new & 5.77 & -- & 372.40 & 1.18 & 379.35 \\
+\bottomrule
+\end{tabular*}
+\caption{Preprocessing time per phase in seconds (median of two runs). For the baseline, ``selection and build'' includes the initial permutation and the pivot transform, and ``dense reduction'' is the reduction of 
+the rows against the compact pivot rows. For the new solver, ``elimination / Lanczos'' includes the set-up of Lanczos and the computation of the polynomials from the kernel vectors, and the dense reduction does not 
+exist.}
+\label{tab:phases}
+\end{table}
+
+The new solver avoids the dense reduction of the baseline completely, which is $9.8$ to $67.9$\,s, where its gain comes from at $n \le 50$. Tthe Lanczos phase of the new solver is not the same computation as the
+elimination of the baseline, since it works on a matrix that has a different size and $k$.
+
+\subsection{Search}
+
+The search explains the difference between preprocessing and wall time (\tbl{tab:search}). With $d=2$ the search is slower per assignment, and the throughput falls as $k$ grows, from 93699 to 29639 assignments per 
+second. At $n=55$ the search takes 78\% of the wall time of the new solver (1376 of 1760s), so the wall time depends strongly on where the solution lies in the enumeration. The baseline needs 1174s of search at 
+$n=55,d=1,k=19$. Because the time to a solution is random and we have one instance per size, the wall time speed-ups of $0.87\times$ and $0.85\times$ at $n=50,55$ cannot be completely relied on as the preprocessing 
+times do not depend on it.
+
+\begin{table}[htpb]
+\centering
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}c r r r r r}
+\toprule
+$n$ & base search [s] & new search [s] & assign./s ($d{=}2$) & search done & est.\ search [s] \\ \midrule
+40 & 0.80 & 0.96 & 93{,}699 & 1.00 & 0.96 \\
+45 & 3.24 & 6.31 & 39{,}902 & 0.50 & 12.62 \\
+50 & 33.13 & 126.76 & 33{,}549 & 0.95 & 133.00 \\
+55 & 1{,}173.83 & 1{,}376.30 & 29{,}639 & 0.60 & 2{,}287.88 \\
+\bottomrule
+\end{tabular*}
+\caption{Search time for both solvers. The new solver's estimated full search time is the search time divided by the fraction of the solutions tested. The fraction is not available for the baseline.}
+\label{tab:search}
+\end{table}
+
+\subsection{Rows and polynomials}
+
+\tbl{tab:rows} compares the matrices. The new solver selects $12.4\%$ to $20.1\%$ fewer rows than the baseline builds. It keeps $N_{nl} + r + 64$ rows, i.e. the number of rows exceeds the number of non-linear 
+columns by $r+64$ in all four runs. The number of polynomials found exceeds the number wanted ($r$) in every run 379/340, 430/396, 436/428 and 505/461. The margin is only $8$ polynomials at $n=50$, so the margin is 
+not large. As the cap is not justified at $D=4$ (\tbl{tab:admissible}), it was possible that it would fail, and it did not in these four systems. Whether it is safe at these sizes in general needs more instances.
+
+\begin{table}[htpb]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}c r r r r r r r}
+\toprule
+$n$ & full & baseline & new & vs.\ base & non-lin.\ cols & rows $-$ cols & polys (found/wanted) \\ \midrule
+40 & 65{,}680 & 60{,}754 & 49{,}854 & $-17.9\%$ & 49{,}450 & 404 & 379 / 340 \\
+45 & 93{,}240 & 83{,}959 & 73{,}585 & $-12.4\%$ & 73{,}125 & 460 & 430 / 396 \\
+50 & 127{,}600 & 119{,}935 & 96{,}315 & $-19.7\%$ & 95{,}823 & 492 & 436 / 428 \\
+55 & 169{,}510 & 153{,}850 & 122{,}934 & $-20.1\%$ & 122{,}409 & 525 & 505 / 461 \\
+\bottomrule
+\end{tabular*}
+\caption{Size of the matrices. In every run rows $-$ columns $=r+64$, with $r=340,396,428,461$.}
+\label{tab:rows}
+\end{table}
+
+\subsection{Memory}
+
+The peak resident memory of the process (VmHWM) is much lower for the new solver (\tbl{tab:memory}).It shows improvement of $3.8\times$, $4.9\times$, $7.0\times$ and $8.1\times$ lower at $n=40,45,50,55$. The 
+baseline stores the dense and compact rows (about 265 MB and 245 MB at $n=40$, and more for larger $n$), while the new solver mostly stores the sparse matrix and the Lanczos vectors. The reduction is therefore 
+mainly a result of replacing the dense reduction and elimination by Lanczos, and not of the 12--20\% fewer rows. Memory was not measured for the variants separately, so we cannot split the two effects.
+
+\begin{table}[htpb]
+\centering
+\begin{tabular*}{0.7\textwidth}{@{\extracolsep{\fill}}c r r r}
+\toprule
+$n$ & baseline [MB] & new [MB] & ratio \\ \midrule
+40 & 711.5 & 189.3 & 3.8 \\
+45 & 1{,}245.3 & 253.7 & 4.9 \\
+50 & 2{,}351.1 & 338.3 & 7.0 \\
+55 & 3{,}766.4 & 464.3 & 8.1 \\
+\bottomrule
+\end{tabular*}
+\caption{Peak resident memory (VmHWM) of the process, median of two runs.}
+\label{tab:memory}
+\end{table}
+
+\section{Discussion}
+
+The paper's counting formulas hold in our runs. the rows exceed the non-linear columns by exactly $r+64$, and the selection returned more polynomials than the $r$ that it aims for, at all four sizes.
+The criteria remove 3240--6105 rows, and the cap reduces the matrix by 12--20\% compared to the baseline. This is a small saving, because at $D=4$ the baseline already builds 90--94\% of the full matrix. The paper
+predicts larger savings at higher $D$; for $d=1$ the upper bound on the row saving that we computed is 30--35\% at $D=5$ and 46--53\% at $D=6$.
+
+Building the rows were not the expensive part. Selecting and building the rows takes at most $9.6$\,s in the baseline, and linear algebra takes 96--98\% of the time in both solvers. The cost of the
+linear algebra depends on the number of rows and on the structure of the matrix. Block Lanczos does not change the amount of work identically to elimination. It needs about as many iterations as the dimension 
+divided by the block size, and each iteration costs a matrix-vector product with 8--30M non-zeros. At $n=55$ these products appear to outweigh the dense reduction and elimination that they replace, which would 
+explain why the preprocessing is slower there. The paper's cost model states that the cost follows the number of rows and is consistent with for the Gaussian elimination, but the Lanczos time grows faster than the 
+number of rows (21 times for 2.5 times the rows).
+
+First, the baseline and the new solver differ in $d$, $k$, the way the kernel is computed and the row selection, so the ratios are not the effect of the criteria. A fair isolation would run the new solver with 
+$d=1$ and elimination, or the baseline with the criteria only. Second, there is one instance and one seed per $n$ and two runs per instance, so there are no confidence intervals. Third, the search times are times 
+to a solution, which are random. Fourth, the baseline ``rows'' are rows built, not the dense matrix that it eliminates, so the row comparison is only indicative. Fifth, one GPU was used and the clock speeds were 
+not controlled. Finally, $D=5$ was not run, which is where the paper expects larger savings.
+
+\section{Conclusions}
+
+We implemented the stripe-wise preprocessing of Vidal et al. in the GPU solver of Niederhagen, Ning and Yang, together with sub-systems of degree $d=2$ and a GPU block Lanczos computation, and measured it on random 
+systems with $n=40,\dots,55$ at $D=4$. The counting formulas of the paper hold in all four runs, the cap gave enough polynomials every time, although it is not justified at $D=4$, and the matrix has 12--20\% fewer 
+rows than the baseline builds. The peak RAM is $3.8\times$ to $8.1\times$ lower. The preprocessing is faster at $n=40,45,50$ ($2.45\times$, $1.51\times$, $1.43\times$) and slower at $n=55$ ($0.83\times$), and the 
+end-to-end gain is only visible at $n=40,45$ because the $d=2$ search takes 78\% of the time at $n=55$.
+
+At $D=4$, a clear gain in space, a modest and shrinking gain in preprocessing time that becomes a loss at $n=55$, and no end-to-end gain for $n \ge 50$. Most of the memory gain and the time gain come from the 
+change of the linear algebra and of $d$ and $k$, and not from the row criteria, whose own effect on time is small because rows are cheap compared to linear algebra. This answer is limited to $D=4$, to one 
+instance per size, and to the comparison of different configurations.
+
+\section{Reflection and future work}
+\label{sec:reflection}
+
+The main challenge was to relate the paper to the existing GPU code. The paper describes the algorithm in terms of series and polynomial counts, while the implementation works with sparse rows, pivots, and a dense 
+block, and the pseudocode of Algorithm~2 has some ambiguities (loop bounds, the update of $T$, which stripes are capped) that had to be settled in the code. A second lesson was about measurements and how row counts 
+suggest a larger saving than the timers show, because rows are not where the time goes. If I started again I would build the variants (criteria only, Lanczos only, $d=2$ only) so that each factor can be measured 
+separately, and I would log the search fraction of the baseline as well.
+
+Future work follows from the limitations. Matrix-free Lanczos would reduce the GPU memory use, and wider Lanczos blocks would reduce the number of runs (6--8 here). The $d\ge1$ search can be made faster. Larger $D$ with the same pipeline is where the criteria should matter most.
+More repetitions and seeds would give confidence intervals. Block Wiedemann~\cite{coppersmith} is an alternative to Lanczos, and the methods of M4RI~\cite{m4ri} could speed up the dense elimination of the baseline and make it a stronger reference.
+
+\printbibliography
+
+\end{document}
